@@ -7,6 +7,11 @@ activity into a searchable sourcing workflow.
 
 ![Talon logo](public/talon-logo.png)
 
+**Explore Talon** through the [five-minute walkthrough](docs/demo.md),
+the [architecture diagram](#architecture), or the
+[scrape execution trace](#trace-a-repository-scrape). The walkthrough and
+screenshots are available without an account. The hosted app requires sign-in.
+
 ## The product
 
 Recruiting tools usually begin with resumes, LinkedIn profiles, or keyword
@@ -16,7 +21,7 @@ matching. Talon begins with contribution activity:
 - Rank contributors by contribution depth.
 - Enrich public profiles with email, LinkedIn, X, website, bio, company, and
   location signals.
-- Group related scrapes into technical ecosystems.
+- Group related scrapes into Projects.
 - Track outreach status, notes, reminders, and follow-ups.
 - Watch repositories for newly active contributors.
 
@@ -27,10 +32,6 @@ admins can provision additional accounts without exposing the shared GitHub API
 capacity to anonymous account creation.
 
 ![Talon dashboard showing a completed public repository scrape](docs/images/talon-dashboard.png)
-
-The production deployment is intentionally access-controlled. Reviewers can
-follow the [five-minute demo](docs/demo.md), or use the screenshots below to
-inspect the core workflow without receiving an account.
 
 ## Architecture
 
@@ -59,10 +60,10 @@ flowchart LR
 Starting or retrying a scrape only validates the command and updates the durable
 queue. Both return promptly; a best-effort post-response dispatch starts work
 immediately, while Supabase Cron provides the recovery path. Workers atomically
-claim the oldest due job with row locking that skips work already being claimed,
-so simultaneous invocations remain useful without double-processing. One worker
-can drain up to five jobs that finish quickly, while all jobs share one
-forty-second time budget and one twenty-step GitHub budget. Repository and
+claim eligible jobs using workspace-aware scheduling and row locks. Each
+invocation budgets 40 seconds for work and up to 850 estimated GitHub requests
+across up to five jobs. Each job also has a defensive 100-step cap per
+invocation. See [worker budget constants](lib/worker-budget.ts). Repository and
 organization discovery plus contributor hydration persist their cursors between
 invocations, so work can resume after a timeout without duplicating contributors.
 
@@ -349,6 +350,8 @@ Useful tuning variables are `SMOKE_CANCEL_REPO`, `POLL_SECONDS`, and
 `MAX_POLLS`. Use only public GitHub repositories for smoke checks.
 
 ## Operations and security
+
+- [Private vulnerability reporting](SECURITY.md)
 
 - [Product and engineering roadmap](docs/roadmap.md)
 - [Sourcing validation protocol](docs/product-validation.md)
