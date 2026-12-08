@@ -53,7 +53,7 @@ import { useAuthMe, useAuthPermissions } from "@/lib/client-permissions"
 import { getRecentlyViewedScope, recordRecentlyViewed } from "@/lib/recently-viewed"
 import { setBoundedMapEntry } from "@/lib/bounded-cache"
 import { buildCsvContent, hasExportableContact } from "@/lib/csv-export"
-import { contributorMatchesLocation } from "@/lib/contributor-location-search"
+import { filterCompletedResults, type ContactFilter, type SortOrder } from "@/lib/completed-result-filters"
 import { buildMergedPullRequestsUrl } from "@/lib/github-merged-pr-search"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -330,20 +330,6 @@ function OutreachFields({ scrapeId, contributor, onUpdate }: OutreachFieldsProps
  */
 function hasContactInfo(c: Contributor): boolean {
   return hasExportableContact(c)
-}
-
-/** Case-insensitive match on name, username, email, LinkedIn URL, or Twitter handle */
-function contributorMatchesSearch(c: Contributor, rawQuery: string): boolean {
-  const q = rawQuery.trim().toLowerCase()
-  if (!q) return true
-  const parts = [
-    c.name,
-    c.username,
-    c.contacts?.email,
-    c.contacts?.twitter,
-    c.contacts?.linkedin,
-  ]
-  return parts.some((p) => (p ?? "").toLowerCase().includes(q))
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -751,8 +737,6 @@ export const RecentScrapes = forwardRef<RecentScrapesHandle>(function RecentScra
   }, [canWrite, fetchScrapes, toast])
 
   // ── Per-card filter / sort state ──────────────────────────────────────────
-  type ContactFilter = "email" | "linkedin" | "twitter"
-  type SortOrder = "high-low" | "low-high"
   type CardSettings = {
     filters: Set<ContactFilter>
     sort: SortOrder
@@ -953,23 +937,8 @@ export const RecentScrapes = forwardRef<RecentScrapesHandle>(function RecentScra
       const { filters: activeFilters, sort: sortOrder, contributorSearch, locationSearch } =
         cardSettings.get(scrape.id) ?? defaultCardSettings()
 
-      const filteredByToggles = withContacts
-        ? withContacts.filter((c) => {
-            if (activeFilters.has("email") && !c.contacts?.email?.trim()) return false
-            if (activeFilters.has("linkedin") && !c.contacts?.linkedin?.trim()) return false
-            if (activeFilters.has("twitter") && !c.contacts?.twitter?.trim()) return false
-            return true
-          })
-        : []
-
-      const filtered = filteredByToggles.filter(
-        (c) =>
-          contributorMatchesSearch(c, contributorSearch) &&
-          contributorMatchesLocation(c.location, locationSearch)
-      )
-
-      const sorted = [...filtered].sort((a, b) =>
-        sortOrder === "high-low" ? b.contributions - a.contributions : a.contributions - b.contributions
+      const { sorted, filteredByToggles } = filterCompletedResults(
+        withContacts ?? [], activeFilters, sortOrder, contributorSearch, locationSearch
       )
       const visibleCount = visibleContributorCounts.get(scrape.id) ?? CONTRIBUTOR_RENDER_BATCH_SIZE
       const visibleContributors = sorted.slice(0, visibleCount)
