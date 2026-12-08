@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { isCommitPeriod } from "@/lib/commit-period"
 import { after, type NextRequest, NextResponse } from "next/server"
 import { internalErrorResponse, serviceErrorResponse } from "@/lib/api-error-response"
 import { recordAuditEvent } from "@/lib/audit"
@@ -67,6 +68,10 @@ export async function POST(request: NextRequest) {
     const type = parseScrapeType(body.type)
     const target = type ? normalizeScrapeTarget(type, body.target) : null
     const minContributions = parseMinContributions(body.minContributions)
+    const commitPeriod = body.commitPeriod ?? "all"
+    if (!isCommitPeriod(commitPeriod) || (type !== "repository" && commitPeriod !== "all")) {
+      return NextResponse.json({ error: "Invalid commit period for this scrape type" }, { status: 400 })
+    }
     const rawProjectId = typeof body.projectId === "string" ? body.projectId.trim() : ""
     const projectId = rawProjectId ? normalizeUuid(rawProjectId) : null
     const idempotencyKey = normalizeUuid(request.headers.get("Idempotency-Key"))
@@ -94,6 +99,7 @@ export async function POST(request: NextRequest) {
         existingRequest.type === type &&
         existingRequest.target === target &&
         existingRequest.minContributions === minContributions &&
+        (existingRequest.commitPeriod ?? "all") === commitPeriod &&
         existingRequest.projectId === projectId
 
       if (!sameRequest) {
@@ -183,6 +189,7 @@ export async function POST(request: NextRequest) {
     }
 
     const enqueueResult = await enqueueScrape({
+      ...(commitPeriod !== "all" ? { commitPeriod } : {}),
       scrapeId: `scrape-${randomUUID()}`,
       idempotencyKey,
       type,

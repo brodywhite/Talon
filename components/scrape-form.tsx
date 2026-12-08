@@ -22,6 +22,7 @@ import { useSearchParams } from "next/navigation"
 import { useToast } from "@/hooks/use-toast"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useAuthPermissions } from "@/lib/client-permissions"
+import { COMMIT_PERIOD_LABELS, isCommitPeriod, type CommitPeriod } from "@/lib/commit-period"
 
 type ProjectOption = {
   id: string
@@ -76,6 +77,7 @@ export function ScrapeForm() {
   const [type, setType] = useState<ScrapeSourceType>("repository")
   const [target, setTarget] = useState("")
   const [minContributions, setMinContributions] = useState(1)
+  const [commitPeriod, setCommitPeriod] = useState<CommitPeriod>("all")
   const [projects, setProjects] = useState<ProjectOption[]>([])
   const [selectedProjectId, setSelectedProjectId] = useState("none")
   const [creatingProject, setCreatingProject] = useState(false)
@@ -249,6 +251,7 @@ export function ScrapeForm() {
           type,
           target: target.trim(),
           minContributions,
+          ...(type === "repository" && commitPeriod !== "all" ? { commitPeriod } : {}),
           projectId: scrapeProjectId,
         }
         const fingerprint = JSON.stringify(requestBody)
@@ -312,7 +315,7 @@ export function ScrapeForm() {
         setIsLoading(false)
       }
     },
-    [canWrite, type, target, minContributions, selectedProjectId, selectedProject, creatingProject, newProjectName, createProject, toast],
+    [canWrite, type, target, minContributions, commitPeriod, selectedProjectId, selectedProject, creatingProject, newProjectName, createProject, toast],
   )
 
   const getPlaceholder = () => {
@@ -421,6 +424,21 @@ export function ScrapeForm() {
           )}
         </div>
 
+        {type === "repository" && (
+          <div className="space-y-1">
+            <Label htmlFor="commit-period">Commit period</Label>
+            <Select value={commitPeriod} disabled={!canWrite} onValueChange={(value) => {
+              if (isCommitPeriod(value)) setCommitPeriod(value)
+            }}>
+              <SelectTrigger id="commit-period"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(["all", "1", "3", "6", "12", "24"] as const).map((period) => (
+                  <SelectItem key={period} value={period}>{COMMIT_PERIOD_LABELS[period]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <div className="space-y-1">
           <Label htmlFor="minContributions" className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Minimum Contributions
@@ -434,7 +452,9 @@ export function ScrapeForm() {
             disabled={!canWrite}
           />
           <p className="text-xs font-medium text-muted-foreground">
-            Only include contributors with at least this many contributions
+            {type === "repository" && commitPeriod !== "all"
+              ? "Minimum commits per contributor during the selected period"
+              : "Only include contributors with at least this many contributions"}
           </p>
         </div>
 
@@ -551,7 +571,7 @@ export function ScrapeForm() {
           <Alert className="border-yellow-500/50 bg-yellow-500/10">
             <AlertCircle className="h-4 w-4 text-yellow-500" />
             <AlertDescription className="text-xs text-yellow-500">
-              You have already scraped this {type}. Scraping again will create a duplicate.
+              You have already scraped this {type}. Starting again creates a separate scrape.
             </AlertDescription>
           </Alert>
         )}

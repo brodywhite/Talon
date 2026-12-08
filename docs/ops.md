@@ -2,6 +2,18 @@
 
 ## Production Smoke Check
 
+### Deploy repository commit periods
+
+Apply migration `054_repository_commit_periods.sql` before deploying the
+application. Test a dated repository scrape and an All scrape on the same
+public repository. Verify that the dated result shows its period and that its
+minimum contribution threshold uses the dated commit counts.
+
+Before rolling back to a version that predates commit periods, stop accepting
+new dated scrapes and let existing dated jobs finish or cancel them. An older
+worker cannot interpret their persisted discovery state. Leave the additive
+migration in place.
+
 Run the automated release smoke after deployment:
 
 ```bash

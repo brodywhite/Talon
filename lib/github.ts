@@ -515,6 +515,38 @@ class GitHubClient {
     }
   }
 
+  async getRepositoryCommitHead(repo: string): Promise<string | null> {
+    try {
+      const { data } = await this.fetchJson<Array<{ sha: string }>>(
+        `${this.baseUrl}/repos/${this.repoPath(repo)}/commits?per_page=1`
+      )
+      const sha = data[0]?.sha
+      if (!sha || !/^[a-f0-9]{40}$/i.test(sha)) throw new Error("GitHub returned an invalid commit head")
+      return sha
+    } catch (error) {
+      if (error instanceof GitHubApiError && error.status === 409 &&
+        /git repository is empty/i.test(error.responseBody ?? "")) return null
+      throw error
+    }
+  }
+
+  async getRepositoryCommitPage(repo: string, sha: string, since: string, until: string, page: number) {
+    const params = new URLSearchParams({ sha, since, until, page: String(page), per_page: "100" })
+    const { data, headers } = await this.fetchJson<Array<{
+      author: { login: string } | null
+      parents: unknown[]
+    }>>(`${this.baseUrl}/repos/${this.repoPath(repo)}/commits?${params}`)
+    const counts = new Map<string, number>()
+    for (const commit of data) {
+      const login = commit.author?.login.toLowerCase()
+      if (login && commit.parents.length < 2) counts.set(login, (counts.get(login) ?? 0) + 1)
+    }
+    return {
+      counts: Array.from(counts, ([login, count]) => ({ login, count })),
+      hasNext: Boolean(headers.get("link")?.includes('rel="next"')),
+    }
+  }
+
   async getUserDetails(username: string): Promise<Contributor> {
     return await this.fetch(`${this.baseUrl}/users/${encodeURIComponent(username)}`)
   }

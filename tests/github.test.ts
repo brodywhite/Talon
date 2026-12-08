@@ -22,6 +22,31 @@ test("repositoryExists returns true for an accessible repository", async () => {
   assert.equal(await client.repositoryExists("vercel/next.js"), true)
 })
 
+test("dated commit discovery preserves its bounds and counts linked, non-merge authors", async () => {
+  const sha = "a".repeat(40)
+  const since = "2026-01-01T00:00:00Z"
+  const until = "2026-02-01T00:00:00Z"
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = new URL(String(input))
+    assert.equal(url.pathname, "/repos/example/repo/commits")
+    assert.equal(url.searchParams.get("sha"), sha)
+    assert.equal(url.searchParams.get("since"), since)
+    assert.equal(url.searchParams.get("until"), until)
+    assert.equal(url.searchParams.get("page"), "2")
+    return new Response(JSON.stringify([
+      { author: { login: "Author" }, parents: [] },
+      { author: { login: "author" }, parents: [{}] },
+      { author: { login: "Author" }, parents: [{}, {}] },
+      { author: null, parents: [{}] },
+    ]), { headers: { Link: '<https://api.github.com/next>; rel="next"' } })
+  }
+  const client = createGitHubClient("ghp_test", { fetchImpl })
+  assert.deepEqual(await client.getRepositoryCommitPage("example/repo", sha, since, until, 2), {
+    counts: [{ login: "author", count: 2 }],
+    hasNext: true,
+  })
+})
+
 test("repositoryExists returns false for a missing repository", async () => {
   const fetchImpl = async () =>
     new Response(JSON.stringify({ message: "Not Found" }), { status: 404, statusText: "Not Found" })

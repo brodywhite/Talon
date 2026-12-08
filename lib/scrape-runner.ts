@@ -1,6 +1,7 @@
 import {
   checkpointCachedScrapeHydrationBatch,
   checkpointOrganizationContributorPage,
+  checkpointRepositoryCommitPage,
   checkpointScrapeHydrationBatch,
   checkpointScrapeJob,
   completeScrape,
@@ -27,6 +28,10 @@ import { isScrapeJobCancellationRequested } from "@/lib/scrape-job-policy"
 import { logWarn } from "@/lib/logger"
 
 type ScrapeJobState = {
+  commitPeriod?: string
+  commitHead?: string
+  since?: string
+  until?: string
   phase?: "discover" | "hydrate"
   repoIndex?: number
   repositories?: string[]
@@ -313,6 +318,26 @@ async function scrapeRepository(job: ScrapeJobRow): Promise<boolean> {
     await ensureNotCanceled(job.id)
     const pagePlan = planRepositoryContributorPage(state.contributorPage ?? 1, true)
     const githubClient = createWorkerGitHubClient()
+    if (state.commitPeriod) {
+      if (!state.since || !state.until) throw new Error("Commit window is missing")
+      if (!state.commitHead) {
+        const commitHead = await githubClient.getRepositoryCommitHead(repo)
+        await saveScrapeCheckpoint(job, {
+          state: { ...state, commitHead, phase: commitHead ? "discover" : "hydrate" },
+        })
+        return false
+      }
+      const page = await githubClient.getRepositoryCommitPage(
+        repo, state.commitHead, new Date(state.since).toISOString(),
+        new Date(state.until).toISOString(), pagePlan.scannedPage,
+      )
+      const transition = await checkpointRepositoryCommitPage(job, pagePlan.scannedPage, page)
+      if (!transition.applied) {
+        if (transition.status === "canceled") throw new ScrapeJobCanceledError()
+        throw new ScrapeJobLeaseLostError(transition.status)
+      }
+      return false
+    }
     const page = await githubClient.getRepoContributorsPage(repo, pagePlan.scannedPage)
     const contributors = page.contributors
 
