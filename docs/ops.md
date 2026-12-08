@@ -1,5 +1,18 @@
 # Talon Ops Runbook
 
+## Find the right runbook
+
+| Situation | Start here |
+| --- | --- |
+| A scrape is stuck or failed | [Scrape recovery](#scrape-recovery), then [failure diagnostics](#safe-scrape-failure-diagnostics) |
+| Scrapes finish but feel slow | [Repository scrape SLOs](#repository-scrape-slos) |
+| Watched repo checks or Slack alerts are behind | [Watched repo recovery](#watched-repo-recovery) and [notification delivery](#durable-notification-delivery) |
+| Deploying a database change | [Database schema deployments](#database-schema-deployments) and [post-deploy smoke checklist](#post-deploy-smoke-checklist) |
+| A user cannot sign in | [Auth lockouts](#auth-lockouts) and [team user setup](team-users.md) |
+| A share link stopped working | [Share lifecycle and retention](#share-lifecycle-and-data-retention) |
+| A credential needs replacing | [Secret rotation](#secret-rotation) |
+| Data needs restoring | [Disaster recovery runbook](disaster-recovery.md) |
+
 ## Production Smoke Check
 
 ### Deploy repository commit periods
