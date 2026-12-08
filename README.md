@@ -88,6 +88,25 @@ metrics while remaining visible on the Watched Repos screen.
 
 ## Engineering decisions
 
+### Trace a repository scrape
+
+1. [Submission](app/api/scrape/route.ts) validates the workspace and request,
+   queues the scrape atomically, and returns an ID the browser can poll. A
+   repeated request with the same idempotency key returns the existing job.
+2. [Worker execution](lib/scrape-worker-operation.ts) claims a short lease and
+   [discovery and hydration](lib/scrape-runner.ts) save progress between bounded
+   steps. A stale worker cannot commit after another worker takes its lease.
+3. [Verified completion](db/migrations/035_verified_scrape_completion.sql)
+   checks eligible contributors against stored results before marking the job
+   complete. [Recovery tests](tests/integration/worker-fault-injection.sql)
+   exercise the database transitions in [CI](.github/workflows/ci.yml).
+
+In the UI, **Projects** organize scrapes, shortlists, and outreach. The API and
+database retain the original `ecosystems` name for the same records.
+
+The [capacity benchmark](docs/capacity-benchmark.md) models worker behavior.
+Production Readiness reports observed scrape latency and reliability.
+
 Repository scrapes can use all-time contributor totals or a rolling commit
 period of 1, 3, 6, 12, or 24 months. A dated scrape pins the default-branch
 history when discovery starts and counts GitHub-linked authors, excluding
