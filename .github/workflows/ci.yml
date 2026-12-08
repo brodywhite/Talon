@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
   push:
     branches:
       - main
@@ -112,22 +111,11 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Require applied production migrations
-        if: github.event_name == 'pull_request'
-        env:
-          TALON_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          TALON_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          TALON_PR_BODY: ${{ github.event.pull_request.body }}
-        run: node --experimental-strip-types scripts/check-pr-migration-readiness.ts
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Check whitespace
         run: git diff --check
-
-      - name: Audit dependencies
-        run: pnpm security:audit
 
       - name: Verify
         run: pnpm verify

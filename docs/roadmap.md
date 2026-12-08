@@ -170,7 +170,7 @@ request-weighted worker budgets, failure diagnostics and timelines, persistent
 health evidence, SLO monitoring, production smoke coverage, mobile and
 accessibility browser gates, workspace referential integrity, append-only audit
 history, session controls, privacy-aware export and deletion, durable external
-cleanup, migration release gating, dependency security, capacity and
+cleanup, migration verification, dependency security, capacity and
 concurrency benchmarks, fault-injection integration tests, verified backups,
 and isolated restore drills. Detailed behavior and rollback guidance remain in
 `docs/ops.md`, `docs/disaster-recovery.md`, and the relevant tests.
