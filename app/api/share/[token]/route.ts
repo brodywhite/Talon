@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { internalErrorResponse } from "@/lib/api-error-response"
-import { getSharedScrape } from "@/lib/db"
+import { getSharedScrape } from "@/lib/share-persistence"
 import { logError } from "@/lib/logger"
 import { getRequestId } from "@/lib/request-id"
 import { toPublicSharedScrape } from "@/lib/share-links"

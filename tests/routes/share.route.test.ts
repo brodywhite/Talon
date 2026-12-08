@@ -17,7 +17,7 @@ vi.mock("@/lib/team-context", () => ({
   resolveTeamContext: shareMocks.resolveTeamContext,
   teamContextError: shareMocks.teamContextError,
 }))
-vi.mock("@/lib/db", () => ({
+vi.mock("@/lib/share-persistence", () => ({
   createSharedScrape: shareMocks.createSharedScrape,
   listSharedScrapeLinks: shareMocks.listSharedScrapeLinks,
   revokeSharedScrapeLink: shareMocks.revokeSharedScrapeLink,
