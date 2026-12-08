@@ -36,9 +36,12 @@ test("Dependabot covers application and workflow dependencies", () => {
   assert.match(config, /interval: weekly/)
 })
 
-test("CI blocks high-severity dependency advisories", () => {
+test("the full dependency audit runs only on a schedule or manual dispatch", () => {
   const ci = read(".github/workflows/ci.yml")
+  const security = read(".github/workflows/security.yml")
   const packageJson = JSON.parse(read("package.json")) as { scripts?: Record<string, string> }
-  assert.match(ci, /pnpm security:audit/)
+  assert.doesNotMatch(ci, /pnpm security:audit|check-pr-migration-readiness/)
+  assert.match(security, /dependency-audit:\n    name: Dependency Audit\n    if: github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch'/)
+  assert.match(security, /pnpm security:audit/)
   assert.equal(packageJson.scripts?.["security:audit"], "pnpm audit --audit-level=high")
 })

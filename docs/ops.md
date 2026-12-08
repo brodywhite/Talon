@@ -2,6 +2,18 @@
 
 ## Production Smoke Check
 
+### Deploy repository commit periods
+
+Apply migration `054_repository_commit_periods.sql` before deploying the
+application. Test a dated repository scrape and an All scrape on the same
+public repository. Verify that the dated result shows its period and that its
+minimum contribution threshold uses the dated commit counts.
+
+Before rolling back to a version that predates commit periods, stop accepting
+new dated scrapes and let existing dated jobs finish or cancel them. An older
+worker cannot interpret their persisted discovery state. Leave the additive
+migration in place.
+
 Run the automated release smoke after deployment:
 
 ```bash
@@ -473,12 +485,8 @@ For every future database change:
 6. Open **Settings → Production Readiness** and verify **Database Schema** says
    the current and expected versions match.
 
-Pull requests that add a new `db/migrations/*.sql` file are blocked by the
-existing **Verify** check until the PR description both checks **Required DB
-migrations were applied** and lists every new migration path in backticks. Apply
-the migrations in Production first, edit the PR description, and wait for the
-rerun to pass before merging. This is an operator attestation, not direct CI
-access to Production; GitHub receives no Supabase database credential.
+Apply required migrations to Production before deploying the application.
+CI applies migrations to a disposable Supabase database to verify them.
 
 If the database is behind, `/api/health` returns HTTP `503`. If the database is
 ahead after an application rollback, health reports a warning so the operator
@@ -543,9 +551,9 @@ the narrowest required origin rather than adding a wildcard.
 
 ## Dependency security
 
-Run `pnpm security:audit` before every release. CI blocks known high- and
-critical-severity advisories, while the separate Security workflow runs CodeQL
-and reviews dependency changes. See `docs/dependency-security.md` for the update,
+The Security workflow runs the full dependency audit weekly or on manual
+dispatch. It also runs CodeQL and reviews dependency changes on pull requests.
+See `docs/dependency-security.md` for the update,
 override, and incident-response policy.
 
 ## Security Events

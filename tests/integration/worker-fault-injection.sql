@@ -25,6 +25,7 @@ DECLARE
   other_team_job CONSTANT UUID := '70000000-0000-4000-8000-000000000007';
   claimed public.scrape_jobs%ROWTYPE;
   transition RECORD;
+  dated_job UUID;
   profile_batch JSONB := jsonb_build_array(jsonb_build_object(
     'username', 'fault-injection-user',
     'name', 'Fault Injection User',
@@ -154,6 +155,43 @@ BEGIN
   PERFORM pg_temp.assert_true(claimed.id IS NULL, 'team-scoped claim crossed into another workspace');
   SELECT * INTO claimed FROM public.claim_scrape_job('other-team-worker', team_b);
   PERFORM pg_temp.assert_true(claimed.id = other_team_job, 'eligible workspace could not claim after cooldown');
+
+  SELECT job_id INTO dated_job FROM public.enqueue_commit_period_scrape(
+    team_a, '80000000-0000-4000-8000-000000000008', 'fault-commit-period',
+    'public/example', 3, NULL, NULL, '3', NOW() - INTERVAL '3 months', NOW()
+  );
+  UPDATE public.scrape_jobs
+  SET status = 'running', locked_by = 'commit-worker', locked_at = NOW(),
+      state = state || '{"commitHead":"fixture"}'::JSONB
+  WHERE id = dated_job;
+  SELECT * INTO transition FROM public.checkpoint_repository_commit_page(
+    dated_job, 'commit-worker', 1, TRUE, '[{"login":"author","count":2}]'
+  );
+  PERFORM pg_temp.assert_true(transition.applied, 'first commit page rejected');
+  BEGIN
+    PERFORM public.checkpoint_repository_commit_page(
+      dated_job, 'commit-worker', 1, TRUE, '[{"login":"author","count":2}]'
+    );
+    RAISE EXCEPTION 'duplicate commit page was accepted';
+  EXCEPTION WHEN serialization_failure THEN NULL;
+  END;
+  SELECT * INTO transition FROM public.checkpoint_repository_commit_page(
+    dated_job, 'old-worker', 2, FALSE, '[{"login":"author","count":10}]'
+  );
+  PERFORM pg_temp.assert_true(NOT transition.applied, 'stale commit worker applied a page');
+  SELECT * INTO transition FROM public.checkpoint_repository_commit_page(
+    dated_job, 'commit-worker', 2, FALSE, '[{"login":"author","count":1}]'
+  );
+  PERFORM pg_temp.assert_true(transition.applied, 'final commit page rejected');
+  PERFORM pg_temp.assert_true(
+    (SELECT contributions = 3 FROM public.scrape_job_contributions WHERE job_id = dated_job),
+    'commit counts did not reconcile across pages'
+  );
+  PERFORM pg_temp.assert_true(
+    (SELECT state ->> 'phase' = 'hydrate' AND state ->> 'commitPeriod' = '3'
+     FROM public.scrape_jobs WHERE id = dated_job),
+    'commit checkpoint lost the selected period'
+  );
 
   RAISE NOTICE '[fault-injection] all durable worker recovery scenarios passed';
 END;

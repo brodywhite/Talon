@@ -4,10 +4,10 @@ Talon treats the lockfile and its delivery automation as production code.
 
 ## Automated controls
 
-- CI rejects known high- or critical-severity advisories across production and
-  development dependencies with `pnpm security:audit`.
-- GitHub Dependency Review blocks pull requests that introduce a high-severity
-  dependency advisory.
+- The weekly Security workflow audits production and development dependencies
+  with `pnpm security:audit`. It can also be run manually from GitHub Actions.
+- GitHub Dependency Review reports high-severity advisories introduced by a
+  pull request as a separate check.
 - CodeQL scans JavaScript and TypeScript on pull requests, default-branch pushes,
   and a weekly schedule.
 - Dependabot groups compatible minor and patch updates weekly and keeps GitHub

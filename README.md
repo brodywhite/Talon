@@ -88,6 +88,13 @@ metrics while remaining visible on the Watched Repos screen.
 
 ## Engineering decisions
 
+Repository scrapes can use all-time contributor totals or a rolling commit
+period of 1, 3, 6, 12, or 24 months. A dated scrape pins the default-branch
+history when discovery starts and counts GitHub-linked authors, excluding
+merge commits. Empty commits may count, so totals can differ from GitHub
+Insights. Minimum Contributions applies to the selected period. Dated scrapes
+may take longer on busy repositories because they read commit pages.
+
 ### Durable background work
 
 Vercel request duration is not treated as a job runner. Each bounded worker step

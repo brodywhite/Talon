@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useMemo, useCallback, useRef, forwardRef, useImperativeHandle } from "react"
+import { COMMIT_PERIOD_LABELS, isCommitPeriod } from "@/lib/commit-period"
 import Link from "next/link"
 import {
   Dialog,
@@ -79,6 +80,7 @@ type Contributor = {
 
 /** Lightweight summary returned by GET /api/scrapes — no contributor details */
 type CompletedScrapeSummary = {
+  commitPeriod?: string
   id: string
   target: string
   type: string
@@ -938,6 +940,7 @@ export const RecentScrapes = forwardRef<RecentScrapesHandle>(function RecentScra
   const renderScrapeCard = useCallback(
     (scrape: CompletedScrapeSummary) => {
       const isExpanded = expandedScrapes.has(scrape.id)
+      const commitPeriod = scrape.commitPeriod
       const isLoadingContributors = loadingExpansions.has(scrape.id)
       const contributorError = contributorErrors.get(scrape.id)
       const contributors = contributorCache.get(scrape.id) ?? null
@@ -986,6 +989,9 @@ export const RecentScrapes = forwardRef<RecentScrapesHandle>(function RecentScra
                   <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
                     <Calendar className="w-3 h-3" />
                     <span>{formatDate(scrape.completedAt)}</span>
+                    {isCommitPeriod(commitPeriod) && commitPeriod !== "all" && (
+                      <span>{COMMIT_PERIOD_LABELS[commitPeriod]}</span>
+                    )}
                   </div>
                   <CardDescription className="text-xs">{formatTimeAgo(scrape.completedAt)}</CardDescription>
                   <CardTitle className="text-base font-mono mt-2">{scrape.target}</CardTitle>

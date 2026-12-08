@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase"
+import { commitWindow, isCommitPeriod, type CommitPeriod } from "@/lib/commit-period"
 import { aggregateEcosystemContributors } from "@/lib/ecosystem-utils"
 import { getShareAvailability, shareTokenHash, type ShareAvailability } from "@/lib/share-links"
 import { planGitHubCooldownUntil, planScrapeJobFailure, planStaleScrapeJobRecovery } from "@/lib/scrape-job-policy"
@@ -125,6 +126,7 @@ export type ScrapeJobRow = {
 }
 
 export type ScrapeJobSummary = {
+  commitPeriod?: CommitPeriod
   id: string
   scrapeId: string
   type: "organization" | "repository"
@@ -209,6 +211,7 @@ export type WatchedRepoEnqueueResult = {
 }
 
 export type ScrapeEnqueueRequest = {
+  commitPeriod?: CommitPeriod
   scrapeId: string
   jobId: string
   type: "organization" | "repository"
@@ -226,7 +229,9 @@ export type EnqueueScrapeResult = {
 }
 
 function toScrapeJobSummary(row: ScrapeJobRow): ScrapeJobSummary {
+  const period = row.state?.commitPeriod
   return {
+    ...(isCommitPeriod(period) ? { commitPeriod: period } : {}),
     id: row.id,
     scrapeId: row.scrape_id,
     type: row.type,
@@ -304,7 +309,12 @@ export async function getScrapeEnqueueRequest(
   if (error) throw error
   if (!data) return null
 
+  const { data: job, error: jobError } = await supabaseAdmin.from("scrape_jobs")
+    .select("state").eq("team_id", resolvedTeamId).eq("id", data.job_id).single()
+  if (jobError) throw jobError
+  const period = job.state?.commitPeriod
   return {
+    ...(isCommitPeriod(period) ? { commitPeriod: period } : {}),
     scrapeId: data.scrape_id as string,
     jobId: data.job_id as string,
     type: data.scrape_type as "organization" | "repository",
@@ -316,6 +326,7 @@ export async function getScrapeEnqueueRequest(
 }
 
 export async function enqueueScrape(input: {
+  commitPeriod?: CommitPeriod
   scrapeId: string
   idempotencyKey: string
   type: "organization" | "repository"
@@ -326,17 +337,22 @@ export async function enqueueScrape(input: {
   teamId?: string
 }): Promise<EnqueueScrapeResult> {
   const resolvedTeamId = await resolveTeamId(input.teamId)
+  const period = input.commitPeriod
+  const window = period && period !== "all" ? commitWindow(period) : null
+  const args = {
+    p_team_id: resolvedTeamId,
+    p_idempotency_key: input.idempotencyKey,
+    p_scrape_id: input.scrapeId,
+    p_target: input.target,
+    p_min_contributions: Math.max(1, Math.floor(input.minContributions)),
+    p_project_id: input.projectId,
+    p_request_id: input.requestId,
+  }
   const { data, error } = await supabaseAdmin
-    .rpc("enqueue_scrape", {
-      p_team_id: resolvedTeamId,
-      p_idempotency_key: input.idempotencyKey,
-      p_scrape_id: input.scrapeId,
-      p_type: input.type,
-      p_target: input.target,
-      p_min_contributions: Math.max(1, Math.floor(input.minContributions)),
-      p_project_id: input.projectId,
-      p_request_id: input.requestId,
-    })
+    .rpc(input.type === "repository" ? "enqueue_commit_period_scrape" : "enqueue_scrape",
+      input.type === "repository"
+        ? { ...args, p_period: window ? period : null, p_since: window?.since ?? null, p_until: window?.until ?? null }
+        : { ...args, p_type: input.type })
     .single()
   if (error) throw error
   const row = data as {
@@ -504,6 +520,23 @@ export async function checkpointScrapeJob(
   if (error) throw error
   const row = data as { applied: boolean; result_status: ScrapeJobTransitionResult["status"] }
   return { applied: Boolean(row.applied), status: row.result_status }
+}
+
+export async function checkpointRepositoryCommitPage(
+  job: ScrapeJobRow,
+  page: number,
+  result: { counts: Array<{ login: string; count: number }>; hasNext: boolean },
+): Promise<ScrapeJobTransitionResult> {
+  const { data, error } = await supabaseAdmin.rpc("checkpoint_repository_commit_page", {
+    p_job_id: job.id,
+    p_worker_id: job.locked_by,
+    p_page: page,
+    p_has_next: result.hasNext,
+    p_counts: result.counts,
+  }).single()
+  if (error) throw error
+  const row = data as { applied: boolean; result_status: ScrapeJobTransitionResult["status"] }
+  return { applied: row.applied, status: row.result_status }
 }
 
 export async function checkpointOrganizationContributorPage(
@@ -1252,6 +1285,7 @@ export async function getScrape(id: string, teamId?: string): Promise<AppScrape 
 }
 
 export type ScrapeSummary = {
+  commitPeriod?: CommitPeriod
   id: string
   target: string
   type: string
@@ -1424,7 +1458,7 @@ export async function getRecentScrapes({
   const safeOffset = Math.max(0, Math.floor(offset))
   let completedQuery = supabaseAdmin
     .from("scrapes")
-    .select("id, type, target, completed_at, started_at, contact_info_count, total_contributors")
+    .select("id, type, target, completed_at, started_at, contact_info_count, total_contributors, commit_period")
     .eq("team_id", resolvedTeamId)
     .eq("status", "completed")
     .is("watched_repo_id", null)
@@ -1457,6 +1491,7 @@ export async function getRecentScrapes({
   const projectMap = await getScrapeProjectMap(scrapeIds, resolvedTeamId)
 
   const completed: ScrapeSummary[] = pageRows.map((row) => ({
+    ...(isCommitPeriod(row.commit_period) ? { commitPeriod: row.commit_period } : {}),
     id: row.id,
     target: row.target,
     type: row.type,
